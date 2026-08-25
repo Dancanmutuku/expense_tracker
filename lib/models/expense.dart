@@ -34,6 +34,9 @@ class Expense extends HiveObject {
   @HiveField(9)
   final int splitTotal;
 
+  @HiveField(10)
+  final String paymentMethod;
+
   Expense({
     required this.id,
     required this.title,
@@ -45,6 +48,7 @@ class Expense extends HiveObject {
     this.currency = 'USD',
     this.splitWith,
     this.splitTotal = 1,
+    this.paymentMethod = 'Card',
   });
 
   double get personalAmount => splitTotal > 1 ? amount / splitTotal : amount;

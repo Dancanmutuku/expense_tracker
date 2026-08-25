@@ -5,8 +5,9 @@ import '../models/expense.dart';
 class ExpenseCard extends StatelessWidget {
   final Expense expense;
   final VoidCallback onDelete;
+  final VoidCallback onEdit;
 
-  const ExpenseCard({super.key, required this.expense, required this.onDelete});
+  const ExpenseCard({super.key, required this.expense, required this.onDelete, required this.onEdit});
 
   final Map<String, IconData> _categoryIcons = const {
     'Food': Icons.restaurant,
@@ -33,6 +34,7 @@ class ExpenseCard extends StatelessWidget {
       child: Card(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: ListTile(
+          onTap: onEdit,
           leading: CircleAvatar(
             backgroundColor: Theme.of(context).colorScheme.primaryContainer,
             child: Icon(
@@ -43,7 +45,7 @@ class ExpenseCard extends StatelessWidget {
           title: Text(expense.title),
           subtitle: Text(
             '${expense.isIncome ? 'Income' : expense.category} • ${DateFormat.MMMd().format(expense.date)}'
-            '${expense.isRecurring ? ' • Recurring' : ''}'
+            '${expense.isRecurring ? ' • Recurring' : ''} • ${expense.paymentMethod}'
             '${expense.splitTotal > 1 ? ' • Split ${expense.splitTotal} ways' : ''}',
           ),
           trailing: Text(

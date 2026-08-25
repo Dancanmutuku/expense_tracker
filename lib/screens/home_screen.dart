@@ -9,6 +9,8 @@ import '../widgets/expense_card.dart';
 import '../widgets/expense_chart.dart';
 import '../widgets/spending_trend_chart.dart';
 import 'add_expense_screen.dart';
+import 'goals_screen.dart';
+import 'settings_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -17,7 +19,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<ExpenseProvider>();
     final currency = NumberFormat.currency(symbol: '\$');
-    final filteredExpenses = provider.visibleExpenses;
+    final filteredExpenses = provider.filteredExpenses;
     final chartData = provider.categoryTotalsForMonth(provider.selectedMonth);
 
     return Scaffold(
@@ -25,6 +27,8 @@ class HomeScreen extends StatelessWidget {
         title: const Text('My Expenses'),
         centerTitle: true,
         actions: [
+          IconButton(icon: const Icon(Icons.flag_outlined), tooltip: 'Financial goals', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GoalsScreen()))),
+          IconButton(icon: const Icon(Icons.settings_outlined), tooltip: 'Settings', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()))),
           PopupMenuButton<String>(
             icon: const Icon(Icons.ios_share_rounded),
             tooltip: 'Export data',
@@ -69,14 +73,51 @@ class HomeScreen extends StatelessWidget {
                             }
                           },
                         ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          decoration: InputDecoration(
+                            labelText: 'Search transactions',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: provider.searchQuery.isEmpty ? null : IconButton(icon: const Icon(Icons.clear), onPressed: provider.clearFilters),
+                            border: const OutlineInputBorder(),
+                          ),
+                          onChanged: provider.setSearchQuery,
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(child: DropdownButtonFormField<String>(
+                              initialValue: provider.categoryFilter,
+                              decoration: const InputDecoration(labelText: 'Category', border: OutlineInputBorder()),
+                              items: ['All categories', ...provider.expenses.map((expense) => expense.category).toSet()]
+                                  .map((value) => DropdownMenuItem(value: value, child: Text(value, overflow: TextOverflow.ellipsis))).toList(),
+                              onChanged: (value) { if (value != null) provider.setCategoryFilter(value); },
+                            )),
+                            const SizedBox(width: 8),
+                            Expanded(child: DropdownButtonFormField<String>(
+                              initialValue: provider.paymentMethodFilter,
+                              decoration: const InputDecoration(labelText: 'Payment', border: OutlineInputBorder()),
+                              items: ['All methods', ...provider.expenses.map((expense) => expense.paymentMethod).toSet()]
+                                  .map((value) => DropdownMenuItem(value: value, child: Text(value, overflow: TextOverflow.ellipsis))).toList(),
+                              onChanged: (value) { if (value != null) provider.setPaymentMethodFilter(value); },
+                            )),
+                          ],
+                        ),
+                        Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                          onPressed: () => _pickDateRange(context, provider),
+                          icon: const Icon(Icons.date_range),
+                          label: Text(provider.fromDate == null ? 'Filter by date' : '${DateFormat.MMMd().format(provider.fromDate!)} - ${DateFormat.MMMd().format(provider.toDate!)}'),
+                        )),
                         const SizedBox(height: 16),
                         Row(
                           children: [
                             Expanded(child: _Metric(label: 'Spent', value: currency.format(provider.totalSpentForMonth(provider.selectedMonth)))),
-                            Expanded(child: _Metric(label: 'Income', value: currency.format(provider.totalIncome), color: Colors.green)),
-                            Expanded(child: _Metric(label: 'Net', value: currency.format(provider.netSavings), color: provider.netSavings >= 0 ? Colors.green : Colors.red)),
+                            Expanded(child: _Metric(label: 'Income', value: currency.format(provider.totalIncomeForMonth(provider.selectedMonth)), color: Colors.green)),
+                            Expanded(child: _Metric(label: 'Net', value: currency.format(provider.netSavingsForMonth(provider.selectedMonth)), color: provider.netSavingsForMonth(provider.selectedMonth) >= 0 ? Colors.green : Colors.red)),
                           ],
                         ),
+                        const SizedBox(height: 8),
+                        Text('Savings rate: ${provider.savingsRateForMonth(provider.selectedMonth).toStringAsFixed(0)}%', style: Theme.of(context).textTheme.labelLarge),
                         const SizedBox(height: 20),
                         Text('Spending trend', style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: 8),
@@ -166,7 +207,7 @@ class HomeScreen extends StatelessWidget {
 
                 if (filteredExpenses.isEmpty)
                   const SliverFillRemaining(
-                    child: Center(child: Text('No expenses in this month. Add one!')),
+                    child: Center(child: Text('No transactions match your filters.')),
                   )
                 else
                   SliverList(
@@ -174,6 +215,7 @@ class HomeScreen extends StatelessWidget {
                       (context, index) => ExpenseCard(
                         expense: filteredExpenses[index],
                         onDelete: () => provider.deleteExpense(filteredExpenses[index].id),
+                        onEdit: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AddExpenseScreen(expense: filteredExpenses[index]))),
                       ),
                       childCount: filteredExpenses.length,
                     ),
@@ -189,6 +231,11 @@ class HomeScreen extends StatelessWidget {
         label: const Text('Add'),
       ),
     );
+  }
+
+  static Future<void> _pickDateRange(BuildContext context, ExpenseProvider provider) async {
+    final range = await showDateRangePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime.now(), initialDateRange: provider.fromDate == null || provider.toDate == null ? null : DateTimeRange(start: provider.fromDate!, end: provider.toDate!));
+    if (range != null) provider.setDateRange(range.start, range.end);
   }
 
   static Widget _Metric({required String label, required String value, Color? color}) {

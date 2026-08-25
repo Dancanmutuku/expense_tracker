@@ -27,13 +27,14 @@ class ExpenseAdapter extends TypeAdapter<Expense> {
       currency: fields[7] as String? ?? 'USD',
       splitWith: fields[8] as String?,
       splitTotal: fields[9] as int? ?? 1,
+      paymentMethod: fields[10] as String? ?? 'Card',
     );
   }
 
   @override
   void write(BinaryWriter writer, Expense obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -53,7 +54,9 @@ class ExpenseAdapter extends TypeAdapter<Expense> {
       ..writeByte(8)
       ..write(obj.splitWith)
       ..writeByte(9)
-      ..write(obj.splitTotal);
+      ..write(obj.splitTotal)
+      ..writeByte(10)
+      ..write(obj.paymentMethod);
   }
 
   @override

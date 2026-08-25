@@ -10,12 +10,16 @@ import 'package:provider/provider.dart';
 
 import 'package:expense_tracker/main.dart';
 import 'package:expense_tracker/providers/expense_provider.dart';
+import 'package:expense_tracker/providers/settings_provider.dart';
 
 void main() {
   testWidgets('dashboard renders financial summary', (WidgetTester tester) async {
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => ExpenseProvider(),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => ExpenseProvider()),
+          ChangeNotifierProvider(create: (_) => AppSettingsProvider()),
+        ],
         child: const MyApp(),
       ),
     );

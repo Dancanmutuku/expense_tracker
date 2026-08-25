@@ -6,7 +6,9 @@ import '../models/expense.dart';
 import '../providers/expense_provider.dart';
 
 class AddExpenseScreen extends StatefulWidget {
-  const AddExpenseScreen({super.key});
+  final Expense? expense;
+
+  const AddExpenseScreen({super.key, this.expense});
 
   @override
   State<AddExpenseScreen> createState() => _AddExpenseScreenState();
@@ -19,19 +21,40 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   DateTime _selectedDate = DateTime.now();
   String _category = 'Food';
   String _currency = 'USD';
+  String _paymentMethod = 'Card';
   bool _isRecurring = false;
   bool _isIncome = false;
   final _splitWithController = TextEditingController();
   int _splitTotal = 1;
 
+  bool get _isEditing => widget.expense != null;
+
   final List<String> _categories = [
-    'Food', 'Transport', 'Bills', 'Entertainment', 'Shopping', 'Health', 'Other'
+    'Food', 'Transport', 'Bills', 'Entertainment', 'Shopping', 'Health', 'Travel', 'Salary', 'Other'
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final expense = widget.expense;
+    if (expense != null) {
+      _titleController.text = expense.title;
+      _amountController.text = expense.amount.toStringAsFixed(2);
+      _selectedDate = expense.date;
+      _category = expense.category;
+      _currency = expense.currency;
+      _paymentMethod = expense.paymentMethod;
+      _isRecurring = expense.isRecurring;
+      _isIncome = expense.isIncome;
+      _splitWithController.text = expense.splitWith ?? '';
+      _splitTotal = expense.splitTotal;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Expense')),
+      appBar: AppBar(title: Text(_isEditing ? 'Edit transaction' : 'Add transaction')),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Form(
@@ -81,6 +104,15 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   DropdownMenuItem(value: c, child: Text(c))
                 ).toList(),
                 onChanged: (v) => setState(() => _category = v!),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _paymentMethod,
+                decoration: const InputDecoration(labelText: 'Payment method', border: OutlineInputBorder()),
+                items: const ['Cash', 'M-Pesa', 'Bank', 'Card', 'PayPal']
+                    .map((method) => DropdownMenuItem(value: method, child: Text(method)))
+                    .toList(),
+                onChanged: (value) => setState(() => _paymentMethod = value ?? _paymentMethod),
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
@@ -154,7 +186,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 height: 50,
                 child: FilledButton(
                   onPressed: _saveExpense,
-                  child: const Text('Save Expense', style: TextStyle(fontSize: 16)),
+                  child: Text(_isEditing ? 'Save changes' : 'Save transaction', style: const TextStyle(fontSize: 16)),
                 ),
               ),
             ],
@@ -168,7 +200,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     final expense = Expense(
-      id: const Uuid().v4(),
+      id: widget.expense?.id ?? const Uuid().v4(),
       title: _titleController.text,
       amount: double.parse(_amountController.text),
       date: _selectedDate,
@@ -178,10 +210,16 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       currency: _currency,
       splitWith: _splitWithController.text.trim().isEmpty ? null : _splitWithController.text.trim(),
       splitTotal: _splitTotal,
+      paymentMethod: _paymentMethod,
     );
 
-    context.read<ExpenseProvider>().addExpense(expense);
-    context.read<ExpenseProvider>().syncRecurringExpenses();
+    final provider = context.read<ExpenseProvider>();
+    if (_isEditing) {
+      provider.updateExpense(expense);
+    } else {
+      provider.addExpense(expense);
+      provider.syncRecurringExpenses();
+    }
     Navigator.pop(context);
   }
 

@@ -55,5 +55,17 @@ void main() {
       expect(provider.totalSpent, 30);
       expect(provider.netSavings, 970);
     });
+
+    test('filters transactions by search text and payment method', () {
+      final provider = ExpenseProvider();
+      provider.addLocalExpense(Expense(id: 'cash', title: 'Market groceries', amount: 20, date: DateTime(2026, 8, 2), category: 'Food', paymentMethod: 'Cash'));
+      provider.addLocalExpense(Expense(id: 'card', title: 'Cinema', amount: 15, date: DateTime(2026, 8, 3), category: 'Entertainment', paymentMethod: 'Card'));
+
+      provider.setSearchQuery('market');
+      expect(provider.filteredExpenses.map((expense) => expense.id), ['cash']);
+      provider.setSearchQuery('');
+      provider.setPaymentMethodFilter('Card');
+      expect(provider.filteredExpenses.map((expense) => expense.id), ['card']);
+    });
   });
 }
