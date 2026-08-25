@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../providers/expense_provider.dart';
 import '../widgets/expense_card.dart';
 import '../widgets/expense_chart.dart';
+import '../widgets/spending_trend_chart.dart';
 import 'add_expense_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -24,10 +25,17 @@ class HomeScreen extends StatelessWidget {
         title: const Text('My Expenses'),
         centerTitle: true,
         actions: [
-          IconButton(
+          PopupMenuButton<String>(
             icon: const Icon(Icons.ios_share_rounded),
-            onPressed: () => _exportCsv(context, provider),
-            tooltip: 'Export CSV',
+            tooltip: 'Export data',
+            onSelected: (format) {
+              if (format == 'csv') _exportCsv(context, provider);
+              if (format == 'pdf') _exportPdf(provider);
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'csv', child: Text('Export CSV')),
+              PopupMenuItem(value: 'pdf', child: Text('Export PDF')),
+            ],
           ),
         ],
       ),
@@ -62,24 +70,47 @@ class HomeScreen extends StatelessWidget {
                           },
                         ),
                         const SizedBox(height: 16),
-                        Center(
-                          child: Column(
-                            children: [
-                              Text(
-                                'Total Spent',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              Text(
-                                currency.format(provider.totalSpentForMonth(provider.selectedMonth)),
-                                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: Theme.of(context).colorScheme.primary,
-                                    ),
-                              ),
-                            ],
-                          ),
+                        Row(
+                          children: [
+                            Expanded(child: _Metric(label: 'Spent', value: currency.format(provider.totalSpentForMonth(provider.selectedMonth)))),
+                            Expanded(child: _Metric(label: 'Income', value: currency.format(provider.totalIncome), color: Colors.green)),
+                            Expanded(child: _Metric(label: 'Net', value: currency.format(provider.netSavings), color: provider.netSavings >= 0 ? Colors.green : Colors.red)),
+                          ],
                         ),
                         const SizedBox(height: 20),
+                        Text('Spending trend', style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 8),
+                        SizedBox(height: 150, child: SpendingTrendChart(values: provider.spendingTrend)),
+                        const SizedBox(height: 16),
+                        if (provider.monthlyBudget > 0) ...[
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text('Monthly budget', style: Theme.of(context).textTheme.titleMedium),
+                              Text('${currency.format(provider.totalSpentForMonth(provider.selectedMonth))} / ${currency.format(provider.monthlyBudget)}'),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          LinearProgressIndicator(
+                            value: (provider.totalSpentForMonth(provider.selectedMonth) / provider.monthlyBudget).clamp(0.0, 1.0),
+                            minHeight: 9,
+                            color: provider.totalSpentForMonth(provider.selectedMonth) >= provider.monthlyBudget * .8 ? Colors.orange : null,
+                          ),
+                          if (provider.totalSpentForMonth(provider.selectedMonth) >= provider.monthlyBudget * .8)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                provider.totalSpentForMonth(provider.selectedMonth) >= provider.monthlyBudget ? 'Monthly budget exceeded' : 'You are close to your monthly limit',
+                                style: TextStyle(color: Colors.orange.shade800, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          TextButton.icon(
+                            onPressed: () => _showMonthlyBudgetDialog(context, provider),
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Adjust monthly budget'),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         if (chartData.isNotEmpty)
                           SizedBox(
                             height: 180,
@@ -108,7 +139,13 @@ class HomeScreen extends StatelessWidget {
                                   value: progress.isFinite ? progress : 0,
                                   minHeight: 8,
                                   borderRadius: BorderRadius.circular(8),
+                                  color: spent >= limit * .8 ? Colors.orange : null,
                                 ),
+                                if (spent >= limit * .8)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(spent >= limit ? 'Over category limit' : 'Close to category limit', style: TextStyle(color: Colors.orange.shade800, fontSize: 12)),
+                                  ),
                               ],
                             ),
                           );
@@ -154,6 +191,17 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  static Widget _Metric({required String label, required String value, Color? color}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12)),
+        const SizedBox(height: 3),
+        Text(value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color)),
+      ],
+    );
+  }
+
   static String _monthLabel(String monthKey) {
     final parts = monthKey.split('-');
     if (parts.length != 2) return monthKey;
@@ -167,7 +215,7 @@ class HomeScreen extends StatelessWidget {
 
   static void _showBudgetDialog(BuildContext context, ExpenseProvider provider) {
     final categoryController = TextEditingController();
-    final categories = ['Food', 'Transport', 'Bills', 'Entertainment', 'Shopping', 'Health', 'Other'];
+    final categories = ['Food', 'Transport', 'Bills', 'Entertainment', 'Shopping', 'Health', 'Travel', 'Other'];
     String selectedCategory = categories.first;
 
     showDialog(
@@ -215,15 +263,46 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  static void _showMonthlyBudgetDialog(BuildContext context, ExpenseProvider provider) {
+    final controller = TextEditingController(text: provider.monthlyBudget.toStringAsFixed(2));
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Monthly budget'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Limit', prefixText: '\$ '),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              final value = double.tryParse(controller.text);
+              if (value != null && value >= 0) provider.setMonthlyBudget(value);
+              Navigator.pop(dialogContext);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
   static Future<void> _exportCsv(BuildContext context, ExpenseProvider provider) async {
-    final header = 'date,category,title,amount,recurring';
+    final header = 'date,type,category,title,amount,currency,personal_share,recurring,split_with';
     final rows = provider.visibleExpenses.map((expense) {
       final values = [
         expense.date.toIso8601String(),
+        expense.isIncome ? 'income' : 'expense',
         expense.category,
         expense.title,
         expense.amount.toStringAsFixed(2),
+        expense.currency,
+        expense.personalAmount.toStringAsFixed(2),
         expense.isRecurring ? 'yes' : 'no',
+        expense.splitWith ?? '',
       ];
       return values
           .map((value) => '"${value.replaceAll('"', '""')}"')
@@ -242,6 +321,22 @@ class HomeScreen extends StatelessWidget {
         text: csv,
         files: [file],
       ),
+    );
+  }
+
+  static Future<void> _exportPdf(ExpenseProvider provider) async {
+    final lines = [
+      'Expense Tracker Report',
+      'Generated ${DateFormat.yMMMd().format(DateTime.now())}',
+      '',
+      ...provider.visibleExpenses.map((expense) =>
+          '${DateFormat.yMd().format(expense.date)} | ${expense.title} | ${expense.currency} ${expense.personalAmount.toStringAsFixed(2)}'),
+    ];
+    final content = lines.map((line) => line.replaceAll('(', '\\(').replaceAll(')', '\\)')).join(') Tj 0 -16 Td (');
+    final stream = 'BT /F1 11 Tf 40 780 Td ($content) Tj ET';
+    final pdf = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>endobj\n4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n5 0 obj<</Length ${stream.length}>>stream\n$stream\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile.fromData(Utf8Encoder().convert(pdf), mimeType: 'application/pdf', name: 'expense-report.pdf')]),
     );
   }
 }

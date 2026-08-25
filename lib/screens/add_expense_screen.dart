@@ -18,7 +18,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   final _amountController = TextEditingController();
   DateTime _selectedDate = DateTime.now();
   String _category = 'Food';
+  String _currency = 'USD';
   bool _isRecurring = false;
+  bool _isIncome = false;
+  final _splitWithController = TextEditingController();
+  int _splitTotal = 1;
 
   final List<String> _categories = [
     'Food', 'Transport', 'Bills', 'Entertainment', 'Shopping', 'Health', 'Other'
@@ -59,6 +63,14 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 },
               ),
               const SizedBox(height: 16),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Income'),
+                subtitle: const Text('Include this in net savings'),
+                value: _isIncome,
+                onChanged: (value) => setState(() => _isIncome = value),
+              ),
+              const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 initialValue: _category,
                 decoration: const InputDecoration(
@@ -71,6 +83,45 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 onChanged: (v) => setState(() => _category = v!),
               ),
               const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _currency,
+                decoration: const InputDecoration(
+                  labelText: 'Currency',
+                  border: OutlineInputBorder(),
+                ),
+                items: const ['USD', 'EUR', 'GBP', 'KES', 'CAD']
+                    .map((currency) => DropdownMenuItem(value: currency, child: Text(currency)))
+                    .toList(),
+                onChanged: (value) => setState(() => _currency = value ?? _currency),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _splitWithController,
+                      decoration: const InputDecoration(
+                        labelText: 'Shared with (optional)',
+                        prefixIcon: Icon(Icons.group_outlined),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 112,
+                    child: DropdownButtonFormField<int>(
+                      initialValue: _splitTotal,
+                      decoration: const InputDecoration(labelText: 'People'),
+                      items: [1, 2, 3, 4, 5]
+                          .map((count) => DropdownMenuItem(value: count, child: Text('$count')))
+                          .toList(),
+                      onChanged: (value) => setState(() => _splitTotal = value ?? 1),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
               ListTile(
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -123,6 +174,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       date: _selectedDate,
       category: _category,
       isRecurring: _isRecurring,
+      isIncome: _isIncome,
+      currency: _currency,
+      splitWith: _splitWithController.text.trim().isEmpty ? null : _splitWithController.text.trim(),
+      splitTotal: _splitTotal,
     );
 
     context.read<ExpenseProvider>().addExpense(expense);
@@ -134,6 +189,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   void dispose() {
     _titleController.dispose();
     _amountController.dispose();
+    _splitWithController.dispose();
     super.dispose();
   }
 }

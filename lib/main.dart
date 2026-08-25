@@ -16,7 +16,7 @@ void main() async {
     await Firebase.initializeApp();
     CloudSyncService().initialize();
   } catch (_) {
-    // Firebase is optional for local runs until the project is configured.
+    // Firebase is optional for local runs until the project is configured.Flutter will throw an error if firebase is not initialized, so we catch the entity and continue with long ruin
   }
 
   runApp(

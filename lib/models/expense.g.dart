@@ -23,13 +23,17 @@ class ExpenseAdapter extends TypeAdapter<Expense> {
       date: fields[3] as DateTime,
       category: fields[4] as String,
       isRecurring: fields[5] as bool? ?? false,
+      isIncome: fields[6] as bool? ?? false,
+      currency: fields[7] as String? ?? 'USD',
+      splitWith: fields[8] as String?,
+      splitTotal: fields[9] as int? ?? 1,
     );
   }
 
   @override
   void write(BinaryWriter writer, Expense obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(10)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -41,7 +45,15 @@ class ExpenseAdapter extends TypeAdapter<Expense> {
       ..writeByte(4)
       ..write(obj.category)
       ..writeByte(5)
-      ..write(obj.isRecurring);
+      ..write(obj.isRecurring)
+      ..writeByte(6)
+      ..write(obj.isIncome)
+      ..writeByte(7)
+      ..write(obj.currency)
+      ..writeByte(8)
+      ..write(obj.splitWith)
+      ..writeByte(9)
+      ..write(obj.splitTotal);
   }
 
   @override

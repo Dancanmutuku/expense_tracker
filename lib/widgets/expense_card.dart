@@ -41,9 +41,13 @@ class ExpenseCard extends StatelessWidget {
             ),
           ),
           title: Text(expense.title),
-          subtitle: Text('${expense.category} • ${DateFormat.MMMd().format(expense.date)}'),
+          subtitle: Text(
+            '${expense.isIncome ? 'Income' : expense.category} • ${DateFormat.MMMd().format(expense.date)}'
+            '${expense.isRecurring ? ' • Recurring' : ''}'
+            '${expense.splitTotal > 1 ? ' • Split ${expense.splitTotal} ways' : ''}',
+          ),
           trailing: Text(
-            '\$${expense.amount.toStringAsFixed(2)}',
+            '${expense.isIncome ? '+' : '-'}${expense.currency} ${expense.personalAmount.toStringAsFixed(2)}',
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 16,

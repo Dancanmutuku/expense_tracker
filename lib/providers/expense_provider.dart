@@ -9,16 +9,21 @@ class ExpenseProvider extends ChangeNotifier {
   List<Expense> _expenses = [];
   bool _isLoading = false;
   String _selectedMonth = 'all';
+  double _monthlyBudget = 0;
 
   List<Expense> get expenses => _expenses;
   bool get isLoading => _isLoading;
   String get selectedMonth => _selectedMonth;
   Map<String, double> get categoryBudgets => Map.unmodifiable(_categoryBudgets);
+  double get monthlyBudget => _monthlyBudget;
 
   Future<void> loadExpenses() async {
     _isLoading = true;
     notifyListeners();
     await _db.init();
+    if (_db.getAllExpenses().isEmpty) {
+      await _seedData();
+    }
     _expenses = _db.getAllExpenses()
       ..sort((a, b) => b.date.compareTo(a.date));
     await _loadBudgets();
@@ -43,7 +48,7 @@ class ExpenseProvider extends ChangeNotifier {
   }
 
   Future<void> syncRecurringExpenses() async {
-    final recurring = _expenses.where((expense) => expense.isRecurring).toList();
+    final recurring = _expenses.where((expense) => expense.isRecurring && !expense.isIncome).toList();
     for (final expense in recurring) {
       final nextMonth = DateTime(expense.date.year, expense.date.month + 1, expense.date.day);
       final exists = _expenses.any((item) =>
@@ -66,7 +71,15 @@ class ExpenseProvider extends ChangeNotifier {
     await loadExpenses();
   }
 
-  double get totalSpent => _db.getTotalSpent();
+    double get totalSpent => _expenses
+      .where((expense) => !expense.isIncome)
+      .fold(0.0, (sum, expense) => sum + expense.personalAmount);
+
+    double get totalIncome => _expenses
+      .where((expense) => expense.isIncome)
+      .fold(0.0, (sum, expense) => sum + expense.amount);
+
+    double get netSavings => totalIncome - totalSpent;
 
   List<String> get monthOptions {
     final months = _expenses
@@ -101,15 +114,27 @@ class ExpenseProvider extends ChangeNotifier {
   }
 
   double totalSpentForMonth(String monthKey) {
-    return expensesForMonth(monthKey).fold(0.0, (sum, expense) => sum + expense.amount);
+    return expensesForMonth(monthKey)
+        .where((expense) => !expense.isIncome)
+        .fold(0.0, (sum, expense) => sum + expense.personalAmount);
   }
 
-  Map<String, double> get categoryTotals => _db.getCategoryTotals();
+  List<double> get spendingTrend {
+    final now = DateTime.now();
+    return List.generate(6, (index) {
+      final date = DateTime(now.year, now.month - (5 - index), 1);
+      return totalSpentForMonth(_monthKey(date));
+    });
+  }
+
+  Map<String, double> get categoryTotals => categoryTotalsForMonth('all');
 
   Map<String, double> categoryTotalsForMonth(String monthKey) {
     final totals = <String, double>{};
     for (final expense in expensesForMonth(monthKey)) {
-      totals[expense.category] = (totals[expense.category] ?? 0) + expense.amount;
+      if (!expense.isIncome) {
+        totals[expense.category] = (totals[expense.category] ?? 0) + expense.personalAmount;
+      }
     }
     return totals;
   }
@@ -117,8 +142,8 @@ class ExpenseProvider extends ChangeNotifier {
   double totalSpentByCategory(String category, [String? monthKey]) {
     final expenses = monthKey == null ? _expenses : expensesForMonth(monthKey);
     return expenses
-        .where((expense) => expense.category == category)
-        .fold(0.0, (sum, expense) => sum + expense.amount);
+      .where((expense) => expense.category == category && !expense.isIncome)
+      .fold(0.0, (sum, expense) => sum + expense.personalAmount);
   }
 
   void setSelectedMonth(String monthKey) {
@@ -128,6 +153,12 @@ class ExpenseProvider extends ChangeNotifier {
 
   void setCategoryBudget(String category, double amount) {
     _categoryBudgets[category] = amount;
+    _saveBudgets();
+    notifyListeners();
+  }
+
+  void setMonthlyBudget(double amount) {
+    _monthlyBudget = amount;
     _saveBudgets();
     notifyListeners();
   }
@@ -142,6 +173,7 @@ class ExpenseProvider extends ChangeNotifier {
 
   Future<void> _loadBudgets() async {
     final prefs = await SharedPreferences.getInstance();
+    _monthlyBudget = prefs.getDouble('monthly_budget') ?? 0;
     final stored = prefs.getStringList('category_budgets') ?? [];
     _categoryBudgets.clear();
     for (final item in stored) {
@@ -162,6 +194,26 @@ class ExpenseProvider extends ChangeNotifier {
         .map((entry) => '${entry.key}|${entry.value.toStringAsFixed(2)}')
         .toList();
     await prefs.setStringList('category_budgets', values);
+    await prefs.setDouble('monthly_budget', _monthlyBudget);
+  }
+
+  Future<void> _seedData() async {
+    final now = DateTime.now();
+    final seed = [
+      Expense(id: 'seed-salary', title: 'Monthly salary', amount: 4200, date: DateTime(now.year, now.month, 1), category: 'Salary', currency: 'USD', isIncome: true),
+      Expense(id: 'seed-rent', title: 'Apartment rent', amount: 1450, date: DateTime(now.year, now.month, 2), category: 'Bills', currency: 'USD', isRecurring: true),
+      Expense(id: 'seed-groceries', title: 'Market groceries', amount: 186.40, date: DateTime(now.year, now.month, 5), category: 'Food', currency: 'USD'),
+      Expense(id: 'seed-dinner', title: 'Group dinner', amount: 120, date: DateTime(now.year, now.month, 9), category: 'Food', currency: 'USD', splitWith: 'Alex, Priya', splitTotal: 3),
+      Expense(id: 'seed-subscription', title: 'Streaming bundle', amount: 24.99, date: DateTime(now.year, now.month, 12), category: 'Entertainment', currency: 'USD', isRecurring: true),
+      Expense(id: 'seed-train', title: 'Train pass', amount: 75, date: DateTime(now.year, now.month, 16), category: 'Transport', currency: 'EUR'),
+      Expense(id: 'seed-trip', title: 'Weekend hotel', amount: 310, date: DateTime(now.year, now.month, 19), category: 'Travel', currency: 'GBP', splitWith: 'Sam', splitTotal: 2),
+    ];
+    for (final expense in seed) {
+      await _db.addExpense(expense);
+    }
+    _categoryBudgets.addAll({'Food': 450, 'Bills': 1600, 'Transport': 250, 'Entertainment': 120});
+    _monthlyBudget = 2600;
+    await _saveBudgets();
   }
 
   static String _monthKey(DateTime date) => '${date.year}-${date.month.toString().padLeft(2, '0')}';

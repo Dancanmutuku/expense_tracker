@@ -31,5 +31,29 @@ void main() {
       expect(provider.expensesForMonth('2026-09').length, 1);
       expect(provider.expensesForMonth('all').length, 2);
     });
+
+    test('calculates income and personal share for split expenses', () {
+      final provider = ExpenseProvider();
+      provider.addLocalExpense(Expense(
+        id: 'income',
+        title: 'Salary',
+        amount: 1000,
+        date: DateTime(2026, 8, 1),
+        category: 'Salary',
+        isIncome: true,
+      ));
+      provider.addLocalExpense(Expense(
+        id: 'shared',
+        title: 'Dinner',
+        amount: 90,
+        date: DateTime(2026, 8, 2),
+        category: 'Food',
+        splitTotal: 3,
+      ));
+
+      expect(provider.totalIncome, 1000);
+      expect(provider.totalSpent, 30);
+      expect(provider.netSavings, 970);
+    });
   });
 }

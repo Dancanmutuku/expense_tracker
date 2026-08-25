@@ -22,6 +22,18 @@ class Expense extends HiveObject {
   @HiveField(5)
   final bool isRecurring;
 
+  @HiveField(6)
+  final bool isIncome;
+
+  @HiveField(7)
+  final String currency;
+
+  @HiveField(8)
+  final String? splitWith;
+
+  @HiveField(9)
+  final int splitTotal;
+
   Expense({
     required this.id,
     required this.title,
@@ -29,5 +41,11 @@ class Expense extends HiveObject {
     required this.date,
     required this.category,
     this.isRecurring = false,
+    this.isIncome = false,
+    this.currency = 'USD',
+    this.splitWith,
+    this.splitTotal = 1,
   });
+
+  double get personalAmount => splitTotal > 1 ? amount / splitTotal : amount;
 }
